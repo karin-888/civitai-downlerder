@@ -8,6 +8,7 @@ import {
   getHistoryEntry,
   listHistory,
   removeHistoryEntry,
+  setHistoryArchived,
   toLibraryEntries,
   upsertHistory,
 } from './history';
@@ -307,6 +308,10 @@ function registerIpcHandlers(): void {
     }
     dirs.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
     return dirs;
+  });
+
+  ipcMain.handle('library:setArchived', (_event, key: string, archived: boolean) => {
+    setHistoryArchived(key, archived);
   });
 
   ipcMain.handle('library:remove', (_event, key: string) => {

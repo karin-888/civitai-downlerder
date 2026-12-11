@@ -40,6 +40,8 @@ import {
   Plus,
   ChevronDown,
   Folder,
+  Archive,
+  ArchiveRestore,
 } from 'lucide-react';
 import {
   AppSettings,
@@ -799,6 +801,7 @@ export default function App() {
 
   // ダウンロード済み（ライブラリ）画面用 state
   const [library, setLibrary] = useState<LibraryEntry[]>([]);
+  const [libraryTab, setLibraryTab] = useState<'local' | 'archive'>('local');
   const [libraryFilter, setLibraryFilter] = useState('');
   const [transferMode, setTransferMode] = useState<TransferMode>('copy');
   const [treeDropPath, setTreeDropPath] = useState<string | null>(null);
@@ -1423,13 +1426,46 @@ export default function App() {
     );
   };
 
+  const handleSetLibraryArchived = async (entry: LibraryEntry, archived: boolean) => {
+    await window.api.setLibraryArchived(entry.key, archived);
+    loadLibrary();
+    showToast(archived ? 'アーカイブへ移動しました（DL済表示は維持されます）' : 'ローカル一覧へ戻しました');
+  };
+
+  const handleArchiveAllCopied = async () => {
+    const targets = library.filter((e) => e.exists && !e.archived && e.copies.length > 0);
+    if (targets.length === 0) return;
+    for (const e of targets) {
+      await window.api.setLibraryArchived(e.key, true);
+    }
+    loadLibrary();
+    showToast(`コピー済みの ${targets.length} 件をアーカイブしました`);
+  };
+
+  const libraryCounts = useMemo(() => {
+    let local = 0;
+    let archive = 0;
+    let copiedLocal = 0;
+    for (const e of library) {
+      if (e.exists && !e.archived) {
+        local++;
+        if (e.copies.length > 0) copiedLocal++;
+      } else {
+        archive++;
+      }
+    }
+    return { local, archive, copiedLocal };
+  }, [library]);
+
   const libraryVisible = useMemo(() => {
     const q = libraryFilter.trim().toLowerCase();
-    if (!q) return library;
-    return library.filter((e) =>
-      `${e.modelName} ${e.versionName} ${e.fileName}`.toLowerCase().includes(q)
-    );
-  }, [library, libraryFilter]);
+    return library.filter((e) => {
+      const isLocal = e.exists && !e.archived;
+      if (libraryTab === 'local' ? !isLocal : isLocal) return false;
+      if (!q) return true;
+      return `${e.modelName} ${e.versionName} ${e.fileName}`.toLowerCase().includes(q);
+    });
+  }, [library, libraryTab, libraryFilter]);
 
   const openSettingsModal = () => {
     if (settings) {
@@ -2024,8 +2060,36 @@ export default function App() {
         {activeView === 'library' && (
           <section className="card library-layout" style={{ flex: 1 }}>
             <div className="library-left">
-              <div className="section-header">
-                <div className="section-title">ダウンロード済み ({library.length})</div>
+              <div className="section-header" style={{ flexWrap: 'wrap', gap: 10 }}>
+                <div className="row" style={{ gap: 8 }}>
+                  <div className="tree-mode-toggle">
+                    <button
+                      type="button"
+                      className={`tree-mode-btn ${libraryTab === 'local' ? 'active' : ''}`}
+                      onClick={() => setLibraryTab('local')}
+                    >
+                      ローカル ({libraryCounts.local})
+                    </button>
+                    <button
+                      type="button"
+                      className={`tree-mode-btn ${libraryTab === 'archive' ? 'active' : ''}`}
+                      onClick={() => setLibraryTab('archive')}
+                    >
+                      アーカイブ ({libraryCounts.archive})
+                    </button>
+                  </div>
+                  {libraryTab === 'local' && libraryCounts.copiedLocal > 0 && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={handleArchiveAllCopied}
+                      title="コピー済みのモデルをまとめてアーカイブへ移動（DL済表示は維持されます）"
+                    >
+                      <Archive size={14} />
+                      コピー済みをアーカイブ ({libraryCounts.copiedLocal})
+                    </button>
+                  )}
+                </div>
                 <input
                   className="input"
                   style={{ maxWidth: 260 }}
@@ -2036,15 +2100,18 @@ export default function App() {
               </div>
 
               <div className="library-hint">
-                下のモデルを右側のフォルダツリーへドラッグ＆ドロップすると、深い階層のフォルダへ直接
-                {transferMode === 'move' ? '移動' : 'コピー'}できます。フォルダの上で少し待つと自動で展開されます。
+                {libraryTab === 'local'
+                  ? `下のモデルを右側のフォルダツリーへドラッグ＆ドロップすると、深い階層のフォルダへ直接${transferMode === 'move' ? '移動' : 'コピー'}できます。外部HDDへ移動したモデルは自動で「アーカイブ」に入ります。`
+                  : '外部HDDへ移動済みのモデルや手動アーカイブしたモデルの履歴です。ここにあるモデルもカード上では「DL済」のまま維持されます。'}
               </div>
 
               {libraryVisible.length === 0 ? (
                 <div className="empty-state">
                   {library.length === 0
                     ? 'まだダウンロード済みのモデルはありません。'
-                    : '条件に一致するモデルがありません。'}
+                    : libraryTab === 'local'
+                      ? 'ローカルに未整理のモデルはありません。'
+                      : 'アーカイブされたモデルはありません。'}
                 </div>
               ) : (
                 <div className="library-list">
@@ -2151,6 +2218,25 @@ export default function App() {
                           >
                             <FolderOpen size={15} />
                           </button>
+                        )}
+                        {libraryTab === 'local' ? (
+                          <button
+                            className="btn btn-icon"
+                            title="アーカイブへ移動（DL済表示は維持されます）"
+                            onClick={() => handleSetLibraryArchived(entry, true)}
+                          >
+                            <Archive size={15} />
+                          </button>
+                        ) : (
+                          entry.exists && (
+                            <button
+                              className="btn btn-icon"
+                              title="ローカル一覧へ戻す"
+                              onClick={() => handleSetLibraryArchived(entry, false)}
+                            >
+                              <ArchiveRestore size={15} />
+                            </button>
+                          )
                         )}
                         <button
                           className="btn btn-icon"

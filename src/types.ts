@@ -38,6 +38,7 @@ export interface DownloadHistoryEntry {
   downloadedAt: number;
   lastKnownPath: string;
   previewUrl?: string;
+  archived?: boolean;
   copies: CopyRecord[];
 }
 
@@ -240,6 +241,7 @@ export interface ElectronApi {
     targetName?: string
   ) => Promise<CopyResult>;
   listSubdirs: (dirPath: string) => Promise<DirEntry[]>;
+  setLibraryArchived: (key: string, archived: boolean) => Promise<void>;
   removeLibraryEntry: (key: string) => Promise<void>;
   openExternal: (url: string) => Promise<void>;
   openCivitaiWebWindow: (url?: string) => Promise<void>;

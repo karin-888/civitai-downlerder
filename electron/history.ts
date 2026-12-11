@@ -150,6 +150,13 @@ export function removeHistoryEntry(key: string): void {
   }
 }
 
+export function setHistoryArchived(key: string, archived: boolean): void {
+  const entry = load().get(key);
+  if (!entry) return;
+  entry.archived = archived;
+  persist();
+}
+
 function findLocalPreviewDataUrl(modelPath: string): string | undefined {
   if (!modelPath) return undefined;
   const parsed = path.parse(modelPath);

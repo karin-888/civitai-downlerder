@@ -55,6 +55,8 @@ const api = {
     ipcRenderer.invoke('library:transferToDir', key, destDir, mode, targetName),
   listSubdirs: (dirPath: string): Promise<DirEntry[]> =>
     ipcRenderer.invoke('fs:listSubdirs', dirPath),
+  setLibraryArchived: (key: string, archived: boolean): Promise<void> =>
+    ipcRenderer.invoke('library:setArchived', key, archived),
   removeLibraryEntry: (key: string): Promise<void> => ipcRenderer.invoke('library:remove', key),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('shell:openExternal', url),
   openCivitaiWebWindow: (url?: string): Promise<void> =>

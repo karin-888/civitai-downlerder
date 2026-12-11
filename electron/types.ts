@@ -54,6 +54,7 @@ export interface DownloadHistoryEntry {
   downloadedAt: number;
   lastKnownPath: string;
   previewUrl?: string;
+  archived?: boolean;
   copies: CopyRecord[];
 }
 
