@@ -756,12 +756,13 @@ export default function App() {
   const [customBaseModelInput, setCustomBaseModelInput] = useState('');
   const [browseItems, setBrowseItems] = useState<CivitaiModelInfo[]>([]);
   const [nextCursor, setNextCursor] = useState<string | undefined>(undefined);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageCursors, setPageCursors] = useState<Array<string | undefined>>([undefined]);
   const [totalItems, setTotalItems] = useState<number | undefined>(undefined);
   const [pageLimit, setPageLimit] = useState<number>(initialUi.pageLimit ?? 24);
   const [browseLoading, setBrowseLoading] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const mainScrollRef = useRef<HTMLElement | null>(null);
-  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const [browseError, setBrowseError] = useState<string | null>(null);
   const [quickAddedIds, setQuickAddedIds] = useState<Set<number>>(new Set());
 
@@ -906,7 +907,8 @@ export default function App() {
   }, [activeView, loadLibrary]);
 
   const loadBrowseModels = useCallback(
-    async (opts?: { append?: boolean; cursor?: string }) => {
+    async (opts?: { page?: number; cursor?: string }) => {
+      const targetPage = opts?.page ?? 1;
       setBrowseLoading(true);
       setBrowseError(null);
       try {
@@ -925,13 +927,22 @@ export default function App() {
           allowCommercialUse:
             filters.allowCommercialUse.length > 0 ? filters.allowCommercialUse : undefined,
           limit: pageLimit,
-          cursor: opts?.append ? opts.cursor : undefined,
+          cursor: targetPage > 1 ? opts?.cursor : undefined,
         });
-        setBrowseItems((prev) => (opts?.append ? [...prev, ...res.items] : res.items));
+        setBrowseItems(res.items);
         setNextCursor(res.nextCursor);
-        if (!opts?.append || typeof res.totalItems === 'number') {
+        setCurrentPage(targetPage);
+        setPageCursors((prev) => {
+          const next = targetPage === 1 ? [undefined] : [...prev];
+          if (res.nextCursor) {
+            next[targetPage] = res.nextCursor;
+          }
+          return next;
+        });
+        if (targetPage === 1 || typeof res.totalItems === 'number') {
           setTotalItems(res.totalItems);
         }
+        mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       } catch (err) {
         setBrowseError(err instanceof Error ? err.message : String(err));
       } finally {
@@ -939,6 +950,20 @@ export default function App() {
       }
     },
     [searchQuery, filterSort, filters, pageLimit]
+  );
+
+  const handleGoToPage = useCallback(
+    (page: number) => {
+      if (browseLoading || page < 1 || page === currentPage) return;
+      if (page === 1) {
+        loadBrowseModels({ page: 1, cursor: undefined });
+        return;
+      }
+      const cursor = pageCursors[page - 1];
+      if (!cursor) return;
+      loadBrowseModels({ page, cursor });
+    },
+    [browseLoading, currentPage, pageCursors, loadBrowseModels]
   );
 
   const bookmarkedIds = useMemo(() => new Set(bookmarks.map((b) => b.id)), [bookmarks]);
@@ -1009,26 +1034,8 @@ export default function App() {
 
   // 初回 & フィルター変更時にモデル一覧を取得
   useEffect(() => {
-    loadBrowseModels({ append: false });
+    loadBrowseModels({ page: 1 });
   }, [filterSort, filters, pageLimit]);
-
-  // 無限スクロール: 下端に到達したら自動で次ページを読み込む
-  useEffect(() => {
-    if (activeView !== 'browse' || !nextCursor || browseLoading) return;
-    const el = loadMoreSentinelRef.current;
-    if (!el) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          loadBrowseModels({ append: true, cursor: nextCursor });
-        }
-      },
-      { rootMargin: '300px' }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [activeView, nextCursor, browseLoading, loadBrowseModels]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -1642,7 +1649,7 @@ export default function App() {
                     setSearchTarget('query');
                     return;
                   }
-                  loadBrowseModels({ append: false });
+                  loadBrowseModels({ page: 1 });
                 }}
               >
                 <select
@@ -1809,7 +1816,7 @@ export default function App() {
                     {typeof totalItems === 'number'
                       ? `全 ${totalItems.toLocaleString()} 件中 ${browseItems.length.toLocaleString()} 件を表示中`
                       : nextCursor
-                        ? `${browseItems.length.toLocaleString()} 件を表示中（スクロールで自動読み込み）`
+                        ? `${currentPage}ページ目（${browseItems.length.toLocaleString()} 件を表示中）`
                         : `全 ${browseItems.length.toLocaleString()} 件`}
                   </span>
                   <div className="row" style={{ gap: 8 }}>
@@ -1847,20 +1854,77 @@ export default function App() {
                   ))}
                 </div>
 
-                {nextCursor && (
-                  <div
-                    ref={loadMoreSentinelRef}
-                    style={{ display: 'flex', justifyContent: 'center', padding: '16px 0' }}
-                  >
-                    <button
-                      className="btn"
-                      disabled={browseLoading}
-                      onClick={() => loadBrowseModels({ append: true, cursor: nextCursor })}
-                    >
-                      {browseLoading ? '読み込み中...' : 'もっと読み込む'}
-                    </button>
-                  </div>
-                )}
+                {(currentPage > 1 || nextCursor) && (() => {
+                  const knownPages = pageCursors.length;
+                  const estimatedTotalPages =
+                    typeof totalItems === 'number' && totalItems > 0
+                      ? Math.max(knownPages, Math.ceil(totalItems / pageLimit))
+                      : undefined;
+                  const maxPage = estimatedTotalPages ?? knownPages;
+
+                  const rawPages = new Set<number>([1, currentPage, maxPage]);
+                  if (currentPage - 1 >= 1) rawPages.add(currentPage - 1);
+                  if (currentPage + 1 <= maxPage) rawPages.add(currentPage + 1);
+                  const sortedPages = Array.from(rawPages).sort((a, b) => a - b);
+
+                  const items: Array<number | 'ellipsis'> = [];
+                  for (let i = 0; i < sortedPages.length; i++) {
+                    if (i > 0 && sortedPages[i] - sortedPages[i - 1] > 1) {
+                      items.push('ellipsis');
+                    }
+                    items.push(sortedPages[i]);
+                  }
+
+                  return (
+                    <nav className="pagination-wrap" aria-label="ページネーション">
+                      <div className="pagination-bar">
+                        <button
+                          type="button"
+                          className="pagination-btn pagination-nav"
+                          disabled={browseLoading || currentPage <= 1}
+                          onClick={() => handleGoToPage(currentPage - 1)}
+                        >
+                          <ChevronLeft size={15} />
+                          前へ
+                        </button>
+
+                        {items.map((item, idx) =>
+                          item === 'ellipsis' ? (
+                            <span key={`e-${idx}`} className="pagination-ellipsis">
+                              …
+                            </span>
+                          ) : (
+                            <button
+                              key={item}
+                              type="button"
+                              className={`pagination-btn ${item === currentPage ? 'active' : ''}`}
+                              disabled={browseLoading || item > knownPages}
+                              onClick={() => handleGoToPage(item)}
+                            >
+                              {item}
+                            </button>
+                          )
+                        )}
+
+                        <button
+                          type="button"
+                          className="pagination-btn pagination-nav"
+                          disabled={browseLoading || !nextCursor}
+                          onClick={() => handleGoToPage(currentPage + 1)}
+                        >
+                          次へ
+                          <ChevronRight size={15} />
+                        </button>
+                      </div>
+
+                      <div className="pagination-info">
+                        {estimatedTotalPages
+                          ? `${estimatedTotalPages.toLocaleString()}ページ中 ${currentPage}ページ目`
+                          : `${currentPage}ページ目`}
+                      </div>
+                    </nav>
+                  );
+                })()}
               </>
             )}
           </>

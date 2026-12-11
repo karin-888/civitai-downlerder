@@ -1532,3 +1532,70 @@ img.library-thumb:hover {
   border-radius: 8px;
   cursor: zoom-out;
 }
+
+/* ページネーション */
+.pagination-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 0 28px;
+}
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pagination-btn {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.pagination-btn:hover:not(:disabled):not(.active) {
+  background: var(--panel-hover);
+  border-color: var(--accent);
+}
+
+.pagination-btn.active {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+
+.pagination-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pagination-nav {
+  padding: 0 14px;
+}
+
+.pagination-ellipsis {
+  color: var(--muted);
+  padding: 0 4px;
+  font-size: 14px;
+  user-select: none;
+}
+
+.pagination-info {
+  font-size: 12.5px;
+  color: var(--muted);
+}
