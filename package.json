@@ -1,6 +1,6 @@
 {
   "name": "civitai-downloader",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Civitai Model Downloader Desktop App (Electron + TypeScript + React)",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -37,11 +37,17 @@
       "target": [
         {
           "target": "dmg",
-          "arch": ["arm64", "x64"]
+          "arch": [
+            "arm64",
+            "x64"
+          ]
         },
         {
           "target": "zip",
-          "arch": ["arm64", "x64"]
+          "arch": [
+            "arm64",
+            "x64"
+          ]
         }
       ]
     },
@@ -49,11 +55,15 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ]
     },

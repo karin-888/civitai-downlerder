@@ -475,6 +475,22 @@ function isEarlyAccessVersion(version?: {
   return false;
 }
 
+/** 公開・更新から3日以内を「最新」として New リボンを付ける */
+const NEW_WITHIN_MS = 3 * 24 * 60 * 60 * 1000;
+
+function isNewVersion(version?: {
+  publishedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}): boolean {
+  if (!version) return false;
+  const iso = version.publishedAt ?? version.createdAt ?? version.updatedAt;
+  if (!iso) return false;
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return false;
+  return Date.now() - t <= NEW_WITHIN_MS;
+}
+
 function LicenseIcons({ model }: { model: CivitaiModelInfo }) {
   // ネイティブ title は表示まで約1秒かかるため、即時表示する独自ツールチップを使う
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
@@ -578,9 +594,13 @@ const ModelCard = React.memo(function ModelCard({
         return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('ja-JP');
       })()
     : null;
+  const showNewRibbon = isNewVersion(latestVersion);
 
   return (
-    <div className="model-card" onClick={() => onSelect(model)}>
+    <div
+      className={`model-card${showNewRibbon ? ' has-new' : ''}`}
+      onClick={() => onSelect(model)}
+    >
       {thumbUrl ? (
         <img
           className="model-card-img"
@@ -591,6 +611,12 @@ const ModelCard = React.memo(function ModelCard({
         />
       ) : (
         <div className="model-card-img" />
+      )}
+
+      {showNewRibbon && (
+        <div className="card-new-ribbon" aria-label="New">
+          <span>NEW</span>
+        </div>
       )}
 
       <div className="model-card-top">

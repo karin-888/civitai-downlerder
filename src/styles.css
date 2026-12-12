@@ -187,6 +187,38 @@ textarea {
   background: #12151e;
 }
 
+/* カード左上の斜め New リボン */
+.card-new-ribbon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.card-new-ribbon span {
+  position: absolute;
+  top: 7px;
+  left: -22px;
+  width: 76px;
+  padding: 2px 0;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fff;
+  background: linear-gradient(90deg, #ef4444 0%, #f97316 100%);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.25);
+  transform: rotate(-45deg);
+}
+
+.model-card.has-new .model-card-pills {
+  padding-left: 28px;
+}
+
 .model-card-top {
   position: absolute;
   top: 8px;
