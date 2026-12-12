@@ -33,6 +33,7 @@ let appUpdater: AppUpdater;
 function createWindow(): void {
   const winState = loadWindowState();
 
+  const iconPath = path.join(__dirname, '../build/icon.png');
   mainWindow = new BrowserWindow({
     width: winState.width,
     height: winState.height,
@@ -42,6 +43,7 @@ function createWindow(): void {
     minHeight: 640,
     backgroundColor: '#0f1117',
     titleBarStyle: 'hiddenInset',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -457,6 +459,14 @@ app.whenReady().then(() => {
 
   registerIpcHandlers();
   createWindow();
+
+  // 開発起動時も Dock にアイコンを出す（Mac）
+  if (process.platform === 'darwin') {
+    const dockIcon = path.join(__dirname, '../build/icon.png');
+    if (fs.existsSync(dockIcon)) {
+      app.dock?.setIcon(dockIcon);
+    }
+  }
 
   // パッケージ版のみ、起動5秒後にバックグラウンドでアップデート確認
   if (app.isPackaged) {

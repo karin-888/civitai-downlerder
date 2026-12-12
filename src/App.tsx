@@ -1656,7 +1656,9 @@ export default function App() {
           >
             <HardDrive size={15} />
             ダウンロード済み
-            {library.length > 0 && <span className="nav-badge">{library.length}</span>}
+            {libraryCounts.local > 0 && (
+              <span className="nav-badge">{libraryCounts.local}</span>
+            )}
           </button>
           <button
             className={`nav-tab ${activeView === 'queue' ? 'active' : ''}`}

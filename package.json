@@ -18,13 +18,15 @@
     "appId": "com.karin888.civitai-downloader",
     "productName": "Civitai Downloader",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
       "package.json"
     ],
+    "icon": "build/icon.png",
     "publish": [
       {
         "provider": "github",
@@ -33,6 +35,7 @@
       }
     ],
     "mac": {
+      "icon": "build/icon.icns",
       "category": "public.app-category.utilities",
       "target": [
         {
@@ -52,6 +55,7 @@
       ]
     },
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -86,6 +90,7 @@
     "concurrently": "^9.1.2",
     "electron": "^33.3.1",
     "electron-builder": "^26.18.0",
+    "png2icons": "^2.0.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.6",
     "wait-on": "^8.0.1"
