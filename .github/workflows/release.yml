@@ -10,11 +10,16 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  # Mac / Windows それぞれでパッケージだけ作り、すぐには Release しない
+  build:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        include:
+          - os: macos-latest
+            platform: mac
+          - os: windows-latest
+            platform: win
 
     runs-on: ${{ matrix.os }}
 
@@ -34,7 +39,45 @@ jobs:
       - name: Typecheck & Build
         run: npm run typecheck && npm run build
 
-      - name: Package & Publish to GitHub Releases
+      - name: Package (${{ matrix.platform }})
+        run: npx electron-builder --${{ matrix.platform }} --publish never
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.platform }}
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/*.exe
+            release/*.yml
+            release/*.blockmap
+          if-no-files-found: error
+
+  # 両方の成果物を集めて、1つの GitHub Release にまとめる
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: List release files
+        run: find artifacts -type f | sort
+
+      - name: Create single GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Civitai Downloader ${{ github.ref_name }}
+          draft: true
+          generate_release_notes: true
+          files: |
+            artifacts/dist-mac/*
+            artifacts/dist-win/*
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx electron-builder --publish always
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
