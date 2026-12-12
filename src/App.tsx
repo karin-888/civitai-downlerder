@@ -783,6 +783,7 @@ export default function App() {
   const [browseItems, setBrowseItems] = useState<CivitaiModelInfo[]>([]);
   const [nextCursor, setNextCursor] = useState<string | undefined>(undefined);
   const [currentPage, setCurrentPage] = useState<number>(1);
+  // pageCursors[n] = n+1 ページ目を取るための cursor（pageCursors[0] は常に undefined）
   const [pageCursors, setPageCursors] = useState<Array<string | undefined>>([undefined]);
   const [totalItems, setTotalItems] = useState<number | undefined>(undefined);
   const [pageLimit, setPageLimit] = useState<number>(initialUi.pageLimit ?? 24);
@@ -946,20 +947,30 @@ export default function App() {
           baseModels: filters.baseModels.length > 0 ? filters.baseModels : undefined,
           sort: filterSort,
           period: filters.period,
-          nsfw: filters.nsfw,
+          // クリエイター一覧では NSFW も拾う（false だと件数が大きく減る）
+          nsfw: filters.username.trim() ? true : filters.nsfw,
           earlyAccess: filters.earlyAccess || undefined,
           allowNoCredit: filters.allowNoCredit || undefined,
           allowDerivatives: filters.allowDerivatives || undefined,
           allowCommercialUse:
             filters.allowCommercialUse.length > 0 ? filters.allowCommercialUse : undefined,
           limit: pageLimit,
+          // Civitai は page 番号だけでは次ページに進まない（同じ結果が返る）。cursor 必須。
           cursor: targetPage > 1 ? opts?.cursor : undefined,
+          page: targetPage > 1 ? targetPage : undefined,
         });
+
+        if (res.items.length === 0 && targetPage > 1) {
+          setNextCursor(undefined);
+          return;
+        }
+
         setBrowseItems(res.items);
         setNextCursor(res.nextCursor);
         setCurrentPage(targetPage);
         setPageCursors((prev) => {
           const next = targetPage === 1 ? [undefined] : [...prev];
+          // 次ページ用の cursor を pageCursors[targetPage] に保存
           if (res.nextCursor) {
             next[targetPage] = res.nextCursor;
           }
@@ -982,7 +993,7 @@ export default function App() {
     (page: number) => {
       if (browseLoading || page < 1 || page === currentPage) return;
       if (page === 1) {
-        loadBrowseModels({ page: 1, cursor: undefined });
+        loadBrowseModels({ page: 1 });
         return;
       }
       const cursor = pageCursors[page - 1];
@@ -991,6 +1002,83 @@ export default function App() {
     },
     [browseLoading, currentPage, pageCursors, loadBrowseModels]
   );
+
+  const renderBrowsePagination = () => {
+    const hasNextPage = Boolean(nextCursor);
+    if (!(currentPage > 1 || hasNextPage)) return null;
+
+    const knownPages = pageCursors.length;
+    const estimatedTotalPages =
+      typeof totalItems === 'number' && totalItems > 0
+        ? Math.max(knownPages, Math.ceil(totalItems / pageLimit))
+        : undefined;
+    const maxPage = estimatedTotalPages ?? knownPages;
+
+    const rawPages = new Set<number>([1, currentPage, maxPage]);
+    if (currentPage - 1 >= 1) rawPages.add(currentPage - 1);
+    if (currentPage + 1 <= maxPage) rawPages.add(currentPage + 1);
+    const sortedPages = Array.from(rawPages).sort((a, b) => a - b);
+
+    const items: Array<number | 'ellipsis'> = [];
+    for (let i = 0; i < sortedPages.length; i++) {
+      if (i > 0 && sortedPages[i] - sortedPages[i - 1] > 1) {
+        items.push('ellipsis');
+      }
+      items.push(sortedPages[i]);
+    }
+
+    return (
+      <nav className="pagination-wrap" aria-label="ページネーション">
+        <div className="pagination-bar">
+          <button
+            type="button"
+            className="pagination-btn pagination-nav"
+            disabled={browseLoading || currentPage <= 1}
+            onClick={() => handleGoToPage(currentPage - 1)}
+          >
+            <ChevronLeft size={15} />
+            前へ
+          </button>
+
+          {items.map((item, idx) =>
+            item === 'ellipsis' ? (
+              <span key={`e-${idx}`} className="pagination-ellipsis">
+                …
+              </span>
+            ) : (
+              <button
+                key={item}
+                type="button"
+                className={`pagination-btn ${item === currentPage ? 'active' : ''}`}
+                disabled={browseLoading || item > knownPages}
+                onClick={() => handleGoToPage(item)}
+              >
+                {item}
+              </button>
+            )
+          )}
+
+          <button
+            type="button"
+            className="pagination-btn pagination-nav"
+            disabled={browseLoading || !hasNextPage}
+            onClick={() => handleGoToPage(currentPage + 1)}
+          >
+            次へ
+            <ChevronRight size={15} />
+          </button>
+        </div>
+
+        <div className="pagination-info">
+          {estimatedTotalPages
+            ? `${estimatedTotalPages.toLocaleString()}ページ中 ${currentPage}ページ目`
+            : hasNextPage
+              ? `${currentPage}ページ目（続きあり）`
+              : `${currentPage}ページ目`}
+        </div>
+      </nav>
+    );
+  };
 
   const bookmarkedIds = useMemo(() => new Set(bookmarks.map((b) => b.id)), [bookmarks]);
 
@@ -1230,11 +1318,16 @@ export default function App() {
       setLightboxImageIndex(null);
       setActiveView('browse');
       setSearchQuery('');
-      setFilters((prev) => ({
-        ...prev,
+      setSearchTarget('query');
+      // クリエイター一覧は「その人のモデル」を見たい意図なので、
+      // Period / タイプ / ベースモデルなどの他条件はクリアする（NSFW 設定だけ維持）
+      setFilters({
+        ...DEFAULT_BROWSE_FILTERS,
         username: creator,
-      }));
-      showToast(`クリエイター「${creator}」のモデル一覧を表示します`);
+        nsfw: true,
+      });
+      setFilterSort('Newest');
+      showToast(`クリエイター「${creator}」のモデル一覧を表示します（他の絞り込みは解除）`);
     },
     [showToast]
   );
@@ -1664,7 +1757,12 @@ export default function App() {
                   e.preventDefault();
                   const trimmed = searchQuery.trim();
                   if (searchTarget === 'username' && trimmed) {
-                    setFilters((p) => ({ ...p, username: trimmed }));
+                    setFilters({
+                      ...DEFAULT_BROWSE_FILTERS,
+                      username: trimmed,
+                      nsfw: true,
+                    });
+                    setFilterSort('Newest');
                     setSearchQuery('');
                     setSearchTarget('query');
                     return;
@@ -1842,7 +1940,7 @@ export default function App() {
                     {typeof totalItems === 'number'
                       ? `全 ${totalItems.toLocaleString()} 件中 ${browseItems.length.toLocaleString()} 件を表示中`
                       : nextCursor
-                        ? `${currentPage}ページ目（${browseItems.length.toLocaleString()} 件を表示中）`
+                        ? `${currentPage}ページ目（${browseItems.length.toLocaleString()} 件を表示中・続きあり）`
                         : `全 ${browseItems.length.toLocaleString()} 件`}
                   </span>
                   <div className="row" style={{ gap: 8 }}>
@@ -1880,77 +1978,7 @@ export default function App() {
                   ))}
                 </div>
 
-                {(currentPage > 1 || nextCursor) && (() => {
-                  const knownPages = pageCursors.length;
-                  const estimatedTotalPages =
-                    typeof totalItems === 'number' && totalItems > 0
-                      ? Math.max(knownPages, Math.ceil(totalItems / pageLimit))
-                      : undefined;
-                  const maxPage = estimatedTotalPages ?? knownPages;
-
-                  const rawPages = new Set<number>([1, currentPage, maxPage]);
-                  if (currentPage - 1 >= 1) rawPages.add(currentPage - 1);
-                  if (currentPage + 1 <= maxPage) rawPages.add(currentPage + 1);
-                  const sortedPages = Array.from(rawPages).sort((a, b) => a - b);
-
-                  const items: Array<number | 'ellipsis'> = [];
-                  for (let i = 0; i < sortedPages.length; i++) {
-                    if (i > 0 && sortedPages[i] - sortedPages[i - 1] > 1) {
-                      items.push('ellipsis');
-                    }
-                    items.push(sortedPages[i]);
-                  }
-
-                  return (
-                    <nav className="pagination-wrap" aria-label="ページネーション">
-                      <div className="pagination-bar">
-                        <button
-                          type="button"
-                          className="pagination-btn pagination-nav"
-                          disabled={browseLoading || currentPage <= 1}
-                          onClick={() => handleGoToPage(currentPage - 1)}
-                        >
-                          <ChevronLeft size={15} />
-                          前へ
-                        </button>
-
-                        {items.map((item, idx) =>
-                          item === 'ellipsis' ? (
-                            <span key={`e-${idx}`} className="pagination-ellipsis">
-                              …
-                            </span>
-                          ) : (
-                            <button
-                              key={item}
-                              type="button"
-                              className={`pagination-btn ${item === currentPage ? 'active' : ''}`}
-                              disabled={browseLoading || item > knownPages}
-                              onClick={() => handleGoToPage(item)}
-                            >
-                              {item}
-                            </button>
-                          )
-                        )}
-
-                        <button
-                          type="button"
-                          className="pagination-btn pagination-nav"
-                          disabled={browseLoading || !nextCursor}
-                          onClick={() => handleGoToPage(currentPage + 1)}
-                        >
-                          次へ
-                          <ChevronRight size={15} />
-                        </button>
-                      </div>
-
-                      <div className="pagination-info">
-                        {estimatedTotalPages
-                          ? `${estimatedTotalPages.toLocaleString()}ページ中 ${currentPage}ページ目`
-                          : `${currentPage}ページ目`}
-                      </div>
-                    </nav>
-                  );
-                })()}
+                {renderBrowsePagination()}
               </>
             )}
           </>

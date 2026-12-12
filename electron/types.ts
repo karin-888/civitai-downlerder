@@ -180,6 +180,7 @@ export interface ModelSearchParams {
   allowCommercialUse?: string[];
   limit?: number;
   cursor?: string;
+  page?: number;
 }
 
 export interface ModelSearchResult {

@@ -273,7 +273,8 @@ export async function searchModels(
   if (params.sort) {
     url.searchParams.set('sort', params.sort);
   }
-  if (params.period) {
+  // AllTime は送らない（一部条件で cursor が欠けることがあるため）
+  if (params.period && params.period !== 'AllTime') {
     url.searchParams.set('period', params.period);
   }
   if (typeof params.nsfw === 'boolean') {
@@ -293,8 +294,12 @@ export async function searchModels(
       url.searchParams.append('allowCommercialUse', c);
     }
   }
+  // cursor が本命。page だけ送ると同じ結果が返ることがあるため、cursor があるときだけ併用する
   if (params.cursor) {
     url.searchParams.set('cursor', params.cursor);
+    if (params.page && params.page > 1) {
+      url.searchParams.set('page', String(params.page));
+    }
   }
 
   let data: RawSearchResponse;
