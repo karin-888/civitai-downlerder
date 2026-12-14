@@ -19,6 +19,16 @@ Civitai のモデルを検索・プレビュー・ダウンロードするデス
 | Mac（Intel） | `Civitai-Downloader-*.dmg` または `*-mac.zip`（arm64 が付いていない方） |
 | Windows | `Civitai-Downloader-Setup-*.exe`（インストーラー）または `Civitai-Downloader-*.exe`（ポータブル） |
 
+### Windows でセットアップに失敗する場合
+
+「終了できません」「Uninstall … の作成エラー」などが出るときは、だいたい **古いプロセスが残っている**か、**Program Files への書き込み権限**が原因です。
+
+1. タスクマネージャーで `Civitai Downloader` を終了する（残っていれば）
+2. インストーラーを右クリック → **管理者として実行**
+3. インストール先はできれば **自分のユーザー用**（`AppData\Local\Programs` など）を選ぶ  
+   ※ `C:\Program Files` は管理者権限が必要で、実行中だと上書きに失敗しやすいです
+4. それでもダメなときは、同リリースの **ポータブル版**（`Civitai.Downloader.*.exe` / Setup が付かない方）を使う
+
 ### Mac で「開発元を確認できない」と出る場合
 
 未署名のため初回は警告が出ることがあります。

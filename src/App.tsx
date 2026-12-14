@@ -67,6 +67,8 @@ interface FolderTreeNodeProps {
   dropPath: string | null;
   onSetDropPath: (p: string | null) => void;
   onDropKey: (key: string, destDir: string, label: string) => void;
+  /** ルート表示を外す（実フォルダは削除しない） */
+  onRemove?: () => void;
 }
 
 function FolderTreeNode({
@@ -78,6 +80,7 @@ function FolderTreeNode({
   dropPath,
   onSetDropPath,
   onDropKey,
+  onRemove,
 }: FolderTreeNodeProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [children, setChildren] = useState<DirEntry[] | null>(null);
@@ -168,6 +171,19 @@ function FolderTreeNode({
         <Folder size={14} className="tree-folder-icon" />
         <span className="tree-label">{name}</span>
         {loading && <span className="tree-loading">...</span>}
+        {onRemove && (
+          <button
+            type="button"
+            className="tree-remove-btn"
+            title="ツリーから表示を外す（フォルダ自体は削除しません）"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemove();
+            }}
+          >
+            <X size={13} />
+          </button>
+        )}
       </div>
 
       {expanded && children && children.length > 0 && (
@@ -1493,6 +1509,27 @@ export default function App() {
     showToast(`「${name}」をツリーに追加しました`);
   };
 
+  const handleRemoveTreeRoot = async (targetId: string) => {
+    if (!settings) return;
+    const target = settings.copyTargets.find((t) => t.id === targetId);
+    if (!target) return;
+    const label = target.name || target.rootDir;
+    if (
+      !window.confirm(
+        `「${label}」をフォルダツリーから外します。\n実フォルダや中のファイルは削除されません。よろしいですか？`
+      )
+    ) {
+      return;
+    }
+    const next: AppSettings = {
+      ...settings,
+      copyTargets: settings.copyTargets.filter((t) => t.id !== targetId),
+    };
+    const saved = await window.api.saveSettings(next);
+    setSettings(saved);
+    showToast(`「${label}」をツリーから外しました`);
+  };
+
   const handleCopyLibraryEntry = async (entry: LibraryEntry, targetId: string) => {
     const target = settings?.copyTargets.find((t) => t.id === targetId);
     setCopyBusy(true);
@@ -2423,6 +2460,7 @@ export default function App() {
                         dropPath={treeDropPath}
                         onSetDropPath={setTreeDropPath}
                         onDropKey={handleTransferToDir}
+                        onRemove={() => handleRemoveTreeRoot(target.id)}
                       />
                     ))
                 )}

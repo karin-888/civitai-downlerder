@@ -1,6 +1,6 @@
 {
   "name": "civitai-downloader",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Civitai Model Downloader Desktop App (Electron + TypeScript + React)",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -73,7 +73,12 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "include": "build/installer.nsh"
     }
   },
   "dependencies": {
