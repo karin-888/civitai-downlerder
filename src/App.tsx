@@ -294,9 +294,9 @@ const BASE_MODEL_PRESETS = [
 ];
 
 const COMMERCIAL_USE_OPTIONS = [
-  { value: 'Image', label: 'Sell generated images' },
-  { value: 'RentCivit', label: 'Run on generation services' },
-  { value: 'Sell', label: 'Sell the model or merges' },
+  { value: 'Image', label: '生成画像の販売' },
+  { value: 'RentCivit', label: '生成サービスでの利用' },
+  { value: 'Sell', label: 'モデル・マージの販売' },
 ];
 
 interface BrowseFilters {
@@ -2852,7 +2852,7 @@ export default function App() {
                     </div>
                   )}
                   <div className="detail-spec-row">
-                    <span className="detail-spec-label">License</span>
+                    <span className="detail-spec-label">ライセンス</span>
                     <LicenseIcons model={detailModel} />
                   </div>
                   {versionDescText && (
@@ -3610,7 +3610,7 @@ export default function App() {
               </div>
 
               <div>
-                <div className="filter-group-title">License</div>
+                <div className="filter-group-title">ライセンス</div>
                 <div className="chip-grid">
                   {COMMERCIAL_USE_OPTIONS.map((opt) => {
                     const active = draftFilters.allowCommercialUse.includes(opt.value);
@@ -3634,7 +3634,7 @@ export default function App() {
                     }
                   >
                     {draftFilters.allowDerivatives && <Check size={13} />}
-                    Merges allowed
+                    マージ・派生を許可
                   </button>
                   <button
                     type="button"
@@ -3644,13 +3644,13 @@ export default function App() {
                     }
                   >
                     {draftFilters.allowNoCredit && <Check size={13} />}
-                    No credit required
+                    クレジット表記不要
                   </button>
                 </div>
               </div>
 
               <div>
-                <div className="filter-group-title">Content</div>
+                <div className="filter-group-title">コンテンツ</div>
                 <label className="checkbox-row" style={{ fontSize: 13 }}>
                   <input
                     type="checkbox"

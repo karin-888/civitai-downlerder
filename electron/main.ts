@@ -29,6 +29,7 @@ let mainWindow: BrowserWindow | null = null;
 let currentSettings: AppSettings;
 let downloadManager: DownloadManager;
 let appUpdater: AppUpdater;
+const translationCache = new Map<string, string>();
 
 function createWindow(): void {
   const winState = loadWindowState();
@@ -393,44 +394,131 @@ function registerIpcHandlers(): void {
     const trimmed = text.trim();
     if (!trimmed) return '';
 
-    // 長文は段落単位で分割して翻訳する
-    const chunks: string[] = [];
-    const maxLen = 1400;
-    let current = '';
-    for (const para of trimmed.split('\n')) {
-      if ((current + '\n' + para).length > maxLen && current) {
-        chunks.push(current);
-        current = para;
-      } else {
-        current = current ? `${current}\n${para}` : para;
-      }
-    }
-    if (current) chunks.push(current);
+    const cached = translationCache.get(trimmed);
+    if (cached) return cached;
 
-    const translatedChunks: string[] = [];
-    for (const chunk of chunks) {
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const ua =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
+    const splitChunks = (source: string, maxLen: number): string[] => {
+      const chunks: string[] = [];
+      let current = '';
+      for (const para of source.split('\n')) {
+        if ((current + '\n' + para).length > maxLen && current) {
+          chunks.push(current);
+          current = para;
+        } else {
+          current = current ? `${current}\n${para}` : para;
+        }
+      }
+      if (current) chunks.push(current);
+      // 超長段落は強制分割
+      const hard: string[] = [];
+      for (const c of chunks) {
+        if (c.length <= maxLen) {
+          hard.push(c);
+          continue;
+        }
+        for (let i = 0; i < c.length; i += maxLen) {
+          hard.push(c.slice(i, i + maxLen));
+        }
+      }
+      return hard;
+    };
+
+    const viaClients5 = async (chunk: string): Promise<string | null> => {
+      const url = new URL('https://clients5.google.com/translate_a/t');
+      url.searchParams.set('client', 'dict-chrome-ex');
+      url.searchParams.set('sl', 'auto');
+      url.searchParams.set('tl', 'ja');
+      url.searchParams.set('q', chunk);
+      const res = await fetch(url.toString(), {
+        headers: { 'User-Agent': ua, Accept: 'application/json' },
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as unknown;
+      // [["訳文","en"]] or ["訳文", ...]
+      if (Array.isArray(data) && Array.isArray(data[0])) {
+        const first = data[0] as unknown[];
+        if (typeof first[0] === 'string') return first[0];
+      }
+      if (Array.isArray(data) && typeof data[0] === 'string') {
+        return data.filter((x): x is string => typeof x === 'string').join('');
+      }
+      return null;
+    };
+
+    const viaGtx = async (chunk: string): Promise<string | null> => {
       const url = new URL('https://translate.googleapis.com/translate_a/single');
       url.searchParams.set('client', 'gtx');
       url.searchParams.set('sl', 'auto');
       url.searchParams.set('tl', 'ja');
       url.searchParams.set('dt', 't');
       url.searchParams.set('q', chunk);
-
       const res = await fetch(url.toString(), {
-        headers: { 'User-Agent': 'CivitaiDownloaderDesktop/0.1.0' },
+        headers: { 'User-Agent': ua, Accept: 'application/json' },
       });
-      if (!res.ok) {
-        throw new Error(`翻訳に失敗しました (${res.status})`);
-      }
+      if (!res.ok) return null;
       const data = (await res.json()) as unknown[];
       const sentences = Array.isArray(data[0]) ? (data[0] as unknown[][]) : [];
       const translated = sentences
         .map((s) => (typeof s[0] === 'string' ? s[0] : ''))
         .join('');
-      translatedChunks.push(translated);
+      return translated || null;
+    };
+
+    const viaMyMemory = async (chunk: string): Promise<string | null> => {
+      const url = new URL('https://api.mymemory.translated.net/get');
+      url.searchParams.set('q', chunk);
+      url.searchParams.set('langpair', 'en|ja');
+      const res = await fetch(url.toString(), {
+        headers: { 'User-Agent': ua, Accept: 'application/json' },
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        responseStatus?: number;
+        responseData?: { translatedText?: string };
+      };
+      if (data.responseStatus !== 200) return null;
+      const translated = data.responseData?.translatedText?.trim();
+      return translated || null;
+    };
+
+    const translateChunk = async (chunk: string): Promise<string> => {
+      const providers = [viaClients5, viaGtx, viaMyMemory];
+      let lastError: unknown;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        for (const provider of providers) {
+          try {
+            const result = await provider(chunk);
+            if (result) return result;
+          } catch (err) {
+            lastError = err;
+          }
+        }
+        await sleep(600 * (attempt + 1));
+      }
+      if (lastError instanceof Error) throw lastError;
+      throw new Error(
+        '翻訳の利用制限に達しました。しばらく待ってからもう一度お試しください。'
+      );
+    };
+
+    const chunks = splitChunks(trimmed, 450);
+    const translatedChunks: string[] = [];
+    for (let i = 0; i < chunks.length; i++) {
+      if (i > 0) await sleep(250);
+      translatedChunks.push(await translateChunk(chunks[i]));
     }
 
-    return translatedChunks.join('\n');
+    const result = translatedChunks.join('\n');
+    if (translationCache.size > 200) {
+      const oldest = translationCache.keys().next().value;
+      if (oldest !== undefined) translationCache.delete(oldest);
+    }
+    translationCache.set(trimmed, result);
+    return result;
   });
   ipcMain.handle('updater:getStatus', () => appUpdater.getStatus());
   ipcMain.handle('updater:check', () => appUpdater.checkForUpdates());
